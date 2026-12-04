@@ -1,0 +1,32 @@
+# --- Secrets (ne jamais versionner) ---
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+service-account*.json
+career-*.json
+*.json
+!pricing.json
+!tests/fixtures/*.json
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# --- Données locales / sauvegardes (les données vivent dans Google Sheets) ---
+backups/
+*.csv
+!tests/fixtures/*.csv
+
+# --- Éditeur / OS ---
+.vscode/
+.idea/
+.DS_Store

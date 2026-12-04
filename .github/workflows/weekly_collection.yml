@@ -1,0 +1,74 @@
+name: Collecte des offres
+
+on:
+  schedule:
+    - cron: "0 6 * * *"   # exécuté chaque jour ; le script ne collecte que les institutions dont la fréquence est échue
+  workflow_dispatch:
+    inputs:
+      institutions:
+        description: "Identifiants séparés par des espaces (vide = toutes les échues)"
+        required: false
+        default: ""
+      force_all:
+        description: "Ignorer la fréquence configurée"
+        type: boolean
+        default: false
+      reanalyze:
+        description: "Réanalyser les annonces inchangées (coût IA)"
+        type: boolean
+        default: false
+      playwright:
+        description: "Utiliser Playwright (portails JavaScript)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: collection
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Playwright (optionnel)
+        if: ${{ inputs.playwright }}
+        run: |
+          pip install -r requirements-optional.txt
+          playwright install --with-deps chromium
+      - name: Collecte
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+          OPENAI_MODEL_ANALYSIS: ${{ secrets.OPENAI_MODEL_ANALYSIS }}
+          GOOGLE_SHEETS_ID: ${{ secrets.GOOGLE_SHEETS_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          AI_ENABLED: ${{ vars.AI_ENABLED || 'true' }}
+          INSTITUTIONS: ${{ inputs.institutions }}
+          FORCE_ALL: ${{ inputs.force_all }}
+          REANALYZE: ${{ inputs.reanalyze }}
+          USE_PLAYWRIGHT: ${{ inputs.playwright }}
+        run: |
+          ARGS=""
+          [ -n "$INSTITUTIONS" ] && ARGS="$ARGS --institutions $INSTITUTIONS"
+          [ "$FORCE_ALL" = "true" ] && ARGS="$ARGS --force-all"
+          [ "$REANALYZE" = "true" ] && ARGS="$ARGS --reanalyze"
+          [ "$USE_PLAYWRIGHT" = "true" ] && ARGS="$ARGS --playwright"
+          python -m scripts.collect $ARGS
+      - name: Sauvegarde CSV
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-sheets
+          path: backups/
+          retention-days: 30
+          if-no-files-found: ignore

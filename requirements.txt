@@ -1,0 +1,16 @@
+# Versions épinglées (relevées lors d'une installation propre le 2026-12-04, tests verts).
+# Licences : streamlit Apache-2.0 · pandas/numpy/plotly/lxml/beautifulsoup4/python-dotenv BSD/MIT ·
+# pydantic MIT · requests Apache-2.0 · gspread MIT · google-auth Apache-2.0 · openai Apache-2.0 · pytest MIT.
+streamlit==1.68.0
+pandas==3.1.2
+numpy==2.5.5
+plotly==7.2.0
+pydantic==2.14.4
+requests==2.34.2
+beautifulsoup4==4.15.0
+lxml==6.2.1
+gspread==6.2.1
+google-auth==2.63.3
+openai==3.63.0
+python-dotenv==1.2.4
+pytest==9.2.0
