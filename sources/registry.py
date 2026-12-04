@@ -16,8 +16,10 @@ DEFAULT_INSTITUTIONS = [
                 career_url="https://worldbankgroup.csod.com/ux/ats/careersite/1/home?c=worldbankgroup",
                 institution_type="banque_de_developpement"),
     Institution(institution_id="imf", institution_name="International Monetary Fund",
-                official_website="https://www.imf.org", career_url="https://www.imf.org/en/about/recruitment/apply-now",
-                institution_type="organisation_financiere", notes="Offres sur Workday : hôte exact à ajouter dans extra_domains"),
+                official_website="https://www.imf.org", career_url="https://imf.wd5.myworkdayjobs.com/IMF",
+                institution_type="organisation_financiere", extra_domains=["imf.wd5.myworkdayjobs.com"],
+                notes="Offres sur Workday (hôte vérifié le 2026-12-04, page rendue en JavaScript : Playwright requis). "
+                      "imf.org renvoie 403 aux robots."),
 ]
 
 

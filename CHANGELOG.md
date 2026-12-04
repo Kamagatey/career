@@ -77,3 +77,9 @@ Normalisation, statistiques, comparaisons par institution / métier / expérienc
 - 15 institutions ajoutées dans `sources/registry.py`, **inactives par défaut** (coût IA) : BCEAO, UEMOA, Union africaine, OCDE, AFD, BERD, BID, Afreximbank, BOAD, ONU, PNUD, UNICEF, CEA-ONU, BRI, BEI, BCE, BAsD, EPSO. Elles sont ajoutées au Sheet au prochain démarrage et s'activent depuis la page Sources.
 - Vérification des liens (curl, 2026-12-04) : accessibles (200) pour la plupart. À CONFIRMER : `uemoa.int` injoignable (délai dépassé) ; pages renvoyant 403 aux robots : AFD/BAD/FMI/PNUD/Afreximbank (site principal) → risque de blocage pour `PoliteFetcher`, à mesurer à la première collecte (Playwright possible). BOAD et CEA-ONU : page de recrutement exacte non identifiée (page d'accueil utilisée). robots.txt lus sans « Disallow: / » global pour les hôtes joignables, mais les conditions d'utilisation n'ont PAS été lues : à vérifier avant d'activer.
 - Tests : 64 réussis.
+
+## Première collecte réelle : erreurs observées (2026-12-04)
+- **wb** : toutes les pages `worldbankgroup.csod.com` → `js_required` (portail Cornerstone rendu en JavaScript). Solution : `--playwright`. Un PDF `thedocs.worldbank.org/.../BIP-Vacancy-list.pdf` → `http_404` (résultat de recherche périmé, sans conséquence).
+- **imf** : toutes les pages `imf.org` (y compris PDF de vacances) → `http_403` (blocage des robots). Le portail d'offres est sur Workday : `imf.wd5.myworkdayjobs.com/IMF` (200, vérifié) → ajouté comme source par défaut ; page JavaScript, Playwright requis.
+- **afdb** : toutes les pages `afdb.org`, flux RSS compris → `http_403`. Pas de contournement (conditions d'utilisation) ; voies restantes : Playwright à tester, puis ajout manuel d'offres.
+- Constat : la recherche renvoie aussi des pages-listes ou d'accueil carrières (pas des offres) : gaspillage de requêtes ; durcir `is_job_url` après la collecte Playwright.
