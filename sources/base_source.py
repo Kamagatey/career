@@ -18,6 +18,12 @@ SHARED_ATS_HOSTS = {"careers.smartrecruiters.com", "apply.workable.com", "jobs.l
                     "jobs.eu.lever.co", "boards.eu.greenhouse.io"}
 
 
+# Dernier segment d'URL typique d'une page d'accueil/liste (pas d'une offre précise).
+LISTING_SEGMENTS = {"careers", "career", "jobs", "vacancies", "vacancy", "current-vacancies", "recruitment", "home",
+                    "apply-now", "application-process", "consultants", "find-the-right-imf-job", "joboppo.htm",
+                    "employment-of-short-term-staff", "overview", "apply", "work"}
+
+
 def host_matches(url: str, domain: str) -> bool:
     """`domain` = « hôte » (sous-domaines inclus) ou « hôte/chemin » (hôte exact + préfixe de chemin)."""
     parsed = urlparse(url)
@@ -68,7 +74,15 @@ class BaseSource:
         return any(host_matches(url, d) for d in self.allowed_domains)
 
     def is_job_url(self, url: str) -> bool:
-        return self.is_official(url) and any(h in url.lower() for h in self.job_url_hints)
+        """Officielle, ressemble à une offre, et n'est ni la page d'accueil carrières, ni une page-liste, ni un flux."""
+        if not (self.is_official(url) and any(h in url.lower() for h in self.job_url_hints)):
+            return False
+        cu = canonicalize_url(url)
+        if cu in {canonicalize_url(u) for u in (self.inst.career_url, self.inst.official_website) if u}:
+            return False
+        path = urlparse(url).path.lower().rstrip("/")
+        last = path.rsplit("/", 1)[-1]
+        return not (last in LISTING_SEGMENTS or last in ("rss", "feed") or path.endswith((".rss", ".xml")))
 
     def queries(self) -> list[str]:
         cats = self.inst.target_categories or DEFAULT_CATEGORIES

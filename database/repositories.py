@@ -139,7 +139,21 @@ class InstitutionRepository:
         self.b.append_rows(self.TAB, [inst.to_row()])
         return "new"
 
+    LEGACY_CAREER_URLS = {"imf": "https://www.imf.org/en/about/recruitment/apply-now"}
+
+    def _migrate_legacy(self, defaults: list[Institution]) -> None:
+        """Remplace une ancienne valeur par défaut (non modifiée par l'utilisateur) par la valeur corrigée."""
+        new = {d.institution_id: d for d in defaults}
+        for idx, i in self._read():
+            old = self.LEGACY_CAREER_URLS.get(i.institution_id)
+            if old and i.career_url == old and not i.extra_domains and i.institution_id in new:
+                fix = i.model_copy(update={"career_url": new[i.institution_id].career_url,
+                                           "extra_domains": new[i.institution_id].extra_domains,
+                                           "notes": new[i.institution_id].notes})
+                self.b.update_row(self.TAB, idx, fix.to_row())
+
     def seed_missing(self, defaults: list[Institution]) -> int:
+        self._migrate_legacy(defaults)
         have = {i.institution_id for i in self.all()}
         new = [d for d in defaults if d.institution_id not in have]
         if new:

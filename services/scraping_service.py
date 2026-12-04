@@ -115,7 +115,33 @@ class PlaywrightFetcher:
             return FetchResult(url, False, error=f"playwright_error: {type(e).__name__}")
         if code in (404, 410):
             return FetchResult(url, False, code, error=f"http_{code}", gone=True)
+        if code and code >= 400:   # ex. 403 : blocage par le site, pas un problème de JavaScript
+            return FetchResult(url, False, code, error=f"http_{code}")
         title, text = html_to_text(html)
         if len(text) < MIN_TEXT_CHARS:
             return FetchResult(url, False, code, text=text, title=title, error="js_required")
         return FetchResult(url, True, code, text=text, title=title)
+
+
+def playwright_available() -> bool:
+    import importlib.util
+    return importlib.util.find_spec("playwright") is not None
+
+
+class HybridFetcher:
+    """Téléchargement simple ; bascule automatiquement sur Playwright quand la page exige du JavaScript
+    (et seulement si Playwright est installé). Un blocage (403) n'est jamais contourné."""
+    def __init__(self, polite: PoliteFetcher | None = None, browser=None, browser_available=playwright_available):
+        self.polite = polite or PoliteFetcher()
+        self._browser = browser
+        self._available = browser_available
+
+    def fetch(self, url: str) -> FetchResult:
+        r = self.polite.fetch(url)
+        if r.error != "js_required":
+            return r
+        if not self._available():
+            r.error = "js_required (Playwright non installé)"
+            return r
+        self._browser = self._browser or PlaywrightFetcher()
+        return self._browser.fetch(url)

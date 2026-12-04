@@ -83,3 +83,12 @@ Normalisation, statistiques, comparaisons par institution / métier / expérienc
 - **imf** : toutes les pages `imf.org` (y compris PDF de vacances) → `http_403` (blocage des robots). Le portail d'offres est sur Workday : `imf.wd5.myworkdayjobs.com/IMF` (200, vérifié) → ajouté comme source par défaut ; page JavaScript, Playwright requis.
 - **afdb** : toutes les pages `afdb.org`, flux RSS compris → `http_403`. Pas de contournement (conditions d'utilisation) ; voies restantes : Playwright à tester, puis ajout manuel d'offres.
 - Constat : la recherche renvoie aussi des pages-listes ou d'accueil carrières (pas des offres) : gaspillage de requêtes ; durcir `is_job_url` après la collecte Playwright.
+
+## Correctifs après la première collecte (2026-12-04)
+- `HybridFetcher` (défaut) : bascule automatique sur Playwright pour `js_required` si Playwright est installé ; un 403 n'est jamais contourné. `PlaywrightFetcher` distingue maintenant les erreurs HTTP (≥ 400) de `js_required`.
+- `BaseSource.is_job_url` : écarte la page d'accueil carrières, les pages-listes (`/careers`, `/vacancies`, `current-vacancies`, `consultants`…) et les flux RSS → moins de requêtes inutiles.
+- Page Sources : colonne « Active » modifiable (+ bouton d'enregistrement), bouton « Ajouter les institutions suggérées manquantes ».
+- Migration : une fiche FMI inchangée (ancienne URL `imf.org/.../apply-now`) est remplacée au démarrage par le portail Workday ; une fiche modifiée par l'utilisateur n'est jamais écrasée.
+- Onglet « Ajout manuel » (`services/manual_service.py`) : URL officielle + texte collé → extraction IA (preuve obligatoire pour chaque compétence), validation, dédoublonnage ; refuse les URL hors domaines officiels.
+- Limite connue : un site qui bloque volontairement les robots (BAD, FMI sur imf.org) reste inaccessible automatiquement ; repli = ajout manuel. Pas de contournement.
+- Tests : 72 réussis.

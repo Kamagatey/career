@@ -4,24 +4,41 @@ import pandas as pd
 import streamlit as st
 from agents.research_agent import ResearchAgent
 from database.schemas import Institution
-from services.scraping_service import PlaywrightFetcher, PoliteFetcher
+from services.manual_service import ManualEntryError, add_manual_opportunity
+from services.scraping_service import HybridFetcher, PlaywrightFetcher
+from sources.registry import DEFAULT_INSTITUTIONS
 from sources.registry import has_dedicated_source
 from ui.common import STRETCH, get_ai, load, setup
 
 setup("Scraping & Sources", "🛰️")
 ctx = load()
 repos = ctx.repos
-t_src, t_run, t_hist, t_cost = st.tabs(["Sources", "Lancer une collecte", "Historique et erreurs", "Coûts IA"])
+t_src, t_run, t_manual, t_hist, t_cost = st.tabs(["Sources", "Lancer une collecte", "Ajout manuel", "Historique et erreurs", "Coûts IA"])
 
 with t_src:
     insts = repos.insts.all()
     counts = ctx.df.institution_id.value_counts().to_dict() if len(ctx.df) else {}
-    st.dataframe(pd.DataFrame([{"id": i.institution_id, "Institution": i.institution_name, "Active": i.active,
-                                "Portail officiel": i.career_url, "Fréquence": i.collection_frequency,
-                                "Dernière collecte": i.last_collection, "Offres": counts.get(i.institution_id, 0),
-                                "Connecteur": "dédié" if has_dedicated_source(i.institution_id) else "générique"} for i in insts]),
-                 hide_index=True, **STRETCH,
-                 column_config={"Portail officiel": st.column_config.LinkColumn("Portail officiel")})
+    st.caption("Cochez « Active » pour inclure une institution dans les collectes (chaque collecte consomme du budget IA : "
+               "activez-les une par une, après avoir vérifié les conditions d'utilisation du portail).")
+    table = pd.DataFrame([{"id": i.institution_id, "Active": i.active, "Institution": i.institution_name,
+                           "Portail officiel": i.career_url, "Fréquence": i.collection_frequency,
+                           "Dernière collecte": i.last_collection, "Offres": counts.get(i.institution_id, 0),
+                           "Connecteur": "dédié" if has_dedicated_source(i.institution_id) else "générique",
+                           "Notes": i.notes} for i in insts])
+    edited = st.data_editor(table, hide_index=True, key="inst_table", **STRETCH,
+                            disabled=[c for c in table.columns if c != "Active"],
+                            column_config={"Portail officiel": st.column_config.LinkColumn("Portail officiel")})
+    changed = [r for r in edited.to_dict("records") if r["Active"] != {i.institution_id: i.active for i in insts}[r["id"]]]
+    if changed and st.button(f"Enregistrer l'activation ({len(changed)} modification(s))", type="primary"):
+        by = {i.institution_id: i for i in insts}
+        for r in changed:
+            repos.insts.upsert(by[r["id"]].model_copy(update={"active": bool(r["Active"])}))
+        st.success("Activation enregistrée.")
+        st.rerun()
+    missing = [d for d in DEFAULT_INSTITUTIONS if d.institution_id not in {i.institution_id for i in insts}]
+    if missing and st.button(f"Ajouter les {len(missing)} institutions suggérées manquantes (inactives)"):
+        repos.insts.seed_missing(DEFAULT_INSTITUTIONS)
+        st.rerun()
     st.subheader("Ajouter ou modifier une institution")
     by_id = {i.institution_id: i for i in insts}
     choice = st.selectbox("Institution", ["➕ Nouvelle institution"] + list(by_id), format_func=lambda k: k if k.startswith("➕") else f"{k} — {by_id[k].institution_name}")
@@ -68,12 +85,12 @@ with t_run:
     c1, c2, c3 = st.columns(3)
     max_jobs = c1.number_input("Annonces max. par institution", 1, 100, 25)
     force = c2.checkbox("Réanalyser même si inchangées", help="Déclenche des appels IA supplémentaires.")
-    pw = c3.checkbox("Navigateur Playwright", help="Pour les portails rendus en JavaScript (non testé).")
+    pw = c3.checkbox("Forcer Playwright", help="Par défaut, bascule automatique sur Playwright (si installé) pour les pages JavaScript. Ne contourne pas un blocage 403.")
     st.info("Chaque annonce nouvelle ou modifiée déclenche un appel IA d'extraction ; la découverte utilise la recherche web OpenAI. "
             "Les annonces inchangées ne sont pas réanalysées.")
     if st.button("Lancer la collecte", type="primary", disabled=not chosen):
         svc = get_ai(ctx)
-        agent = ResearchAgent(svc, PlaywrightFetcher() if pw else PoliteFetcher(), repos.opps, repos.insts, repos.logs,
+        agent = ResearchAgent(svc, PlaywrightFetcher() if pw else HybridFetcher(), repos.opps, repos.insts, repos.logs,
                               max_jobs_per_institution=int(max_jobs))
         with st.spinner("Collecte en cours (plusieurs minutes possibles)…"):
             try:
@@ -89,6 +106,34 @@ with t_run:
             for e in r.errors[:10]:
                 st.caption(f"{r.institution_id} : {e}")
         st.caption(f"Appels IA pendant cette session : {svc.calls}")
+
+with t_manual:
+    st.markdown("Quand un portail **bloque les robots** (erreur 403), ouvrez l'annonce dans votre navigateur, copiez son texte "
+                "et collez-le ici. L'extraction suit les mêmes règles que la collecte : URL officielle obligatoire, "
+                "chaque compétence doit être justifiée par le texte, rien n'est inventé.")
+    all_insts = repos.insts.all()
+    if not all_insts:
+        st.info("Aucune institution enregistrée.")
+    else:
+        with st.form("manual_opp"):
+            inst_id = st.selectbox("Institution", [i.institution_id for i in all_insts],
+                                   format_func=lambda k: next(i.institution_name for i in all_insts if i.institution_id == k))
+            m_url = st.text_input("URL officielle de l'annonce (https://…)")
+            m_title = st.text_input("Intitulé du poste (dans sa langue d'origine)")
+            m_text = st.text_area("Texte complet de l'annonce", height=260)
+            submitted = st.form_submit_button("Extraire et enregistrer", type="primary")
+        if submitted:
+            svc = get_ai(ctx)
+            inst = next(i for i in all_insts if i.institution_id == inst_id)
+            try:
+                with st.spinner("Extraction en cours…"):
+                    outcome, opp = add_manual_opportunity(svc, repos.opps, inst, url=m_url, title=m_title, text=m_text)
+                st.success(f"Offre {'ajoutée' if outcome == 'new' else 'mise à jour'} : {opp.job_title}")
+                if opp.missing_fields:
+                    st.caption("Informations absentes de l'annonce : " + ", ".join(opp.missing_fields))
+                st.caption(f"Appels IA pendant cette session : {svc.calls}")
+            except ManualEntryError as e:
+                st.error(str(e))
 
 with t_hist:
     from database.schemas import SHEETS
@@ -109,6 +154,9 @@ with t_hist:
         d.metric("Non exploitables", sum(x.get("unusable", 0) for x in det))
         st.dataframe(logs.drop(columns=["details"]), hide_index=True, **STRETCH)
         st.subheader("Erreurs")
+        st.caption("**http_403** : le site bloque les robots → onglet « Ajout manuel ». **js_required** : page JavaScript → "
+                   "Playwright (voir README). **robots_disallowed** : le site interdit la lecture automatique. "
+                   "**http_404** : annonce retirée.")
         errs = [{"date": r.execution_date, "institution": r.institution_id, "message": m}
                 for r, x in zip(logs.itertuples(), det) for m in x.get("errors", [])]
         if errs:

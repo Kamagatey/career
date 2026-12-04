@@ -5,7 +5,7 @@ from database.google_sheets import GSheetsBackend, init_all_tabs
 from database.repositories import (InstitutionRepository, LogRepository, OpportunityRepository,
                                    PricingRepository, UsageRepository)
 from services.openai_service import OpenAIService
-from services.scraping_service import PlaywrightFetcher, PoliteFetcher
+from services.scraping_service import HybridFetcher, PlaywrightFetcher
 from sources.registry import DEFAULT_INSTITUTIONS
 from utils.config import get_settings
 
@@ -30,7 +30,7 @@ def build_research_agent(use_playwright: bool = False, backend=None) -> Research
     insts = InstitutionRepository(backend)
     insts.seed_missing(DEFAULT_INSTITUTIONS)
     svc = OpenAIService(s, usage_logger=UsageRepository(backend).add_row, pricing=PricingRepository(backend).load())
-    fetcher = PlaywrightFetcher() if use_playwright else PoliteFetcher()
+    fetcher = PlaywrightFetcher() if use_playwright else HybridFetcher()
     agent = ResearchAgent(svc, fetcher, OpportunityRepository(backend), insts, LogRepository(backend))
     agent.backend = backend   # utilisé par la sauvegarde CSV
     return agent
