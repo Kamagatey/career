@@ -5,7 +5,7 @@ import streamlit as st
 from agents.research_agent import ResearchAgent
 from database.schemas import Institution
 from services.scraping_service import PlaywrightFetcher, PoliteFetcher
-from sources.registry import SOURCES
+from sources.registry import has_dedicated_source
 from ui.common import STRETCH, get_ai, load, setup
 
 setup("Scraping & Sources", "🛰️")
@@ -19,7 +19,7 @@ with t_src:
     st.dataframe(pd.DataFrame([{"id": i.institution_id, "Institution": i.institution_name, "Active": i.active,
                                 "Portail officiel": i.career_url, "Fréquence": i.collection_frequency,
                                 "Dernière collecte": i.last_collection, "Offres": counts.get(i.institution_id, 0),
-                                "Connecteur": "oui" if i.institution_id in SOURCES else "non"} for i in insts]),
+                                "Connecteur": "dédié" if has_dedicated_source(i.institution_id) else "générique"} for i in insts]),
                  hide_index=True, **STRETCH,
                  column_config={"Portail officiel": st.column_config.LinkColumn("Portail officiel")})
     st.subheader("Ajouter ou modifier une institution")
@@ -36,7 +36,7 @@ with t_src:
         itype = c2.text_input("Type d'institution", value=cur.institution_type if cur else "")
         freq = c3.selectbox("Fréquence de collecte", ["weekly", "daily", "monthly"],
                             index=["weekly", "daily", "monthly"].index(cur.collection_frequency) if cur and cur.collection_frequency in ("weekly", "daily", "monthly") else 0)
-        extra = st.text_input("Domaines officiels supplémentaires (séparés par des virgules, sans https://)",
+        extra = st.text_input("Domaines officiels supplémentaires (virgules, sans https:// ; plateforme partagée : hote/chemin, ex. careers.smartrecruiters.com/OECD)",
                               value=", ".join(cur.extra_domains) if cur else "")
         cats = st.text_area("Catégories d'offres à surveiller (une par ligne ; vide = liste par défaut)",
                             value="\n".join(cur.target_categories) if cur else "")
@@ -54,14 +54,14 @@ with t_src:
                     extra_domains=[d.strip().lower() for d in extra.split(",") if d.strip()],
                     target_categories=[c.strip() for c in cats.splitlines() if c.strip()]))
                 st.success("Institution enregistrée.")
-                if iid not in SOURCES:
-                    st.warning("Aucun connecteur pour cet identifiant : créer `sources/<nom>.py` et l'enregistrer dans `sources/registry.py` avant de collecter.")
+                if not has_dedicated_source(iid):
+                    st.info("Connecteur générique utilisé : il s'appuie sur le site officiel, l'URL du portail et les domaines supplémentaires saisis ci-dessus.")
                 st.rerun()
 
 with t_run:
-    active = [i for i in repos.insts.active() if i.institution_id in SOURCES]
+    active = repos.insts.active()
     if not active:
-        st.info("Aucune source active avec connecteur.")
+        st.info("Aucune source active : activez une institution dans l'onglet Sources.")
         st.stop()
     chosen = st.multiselect("Institutions", [i.institution_id for i in active], default=[i.institution_id for i in active],
                             format_func=lambda k: next(i.institution_name for i in active if i.institution_id == k))

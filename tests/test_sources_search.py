@@ -39,3 +39,31 @@ def test_search_web_collects_sources_and_citations():
 def test_html_to_text_strips_scripts():
     title, text = html_to_text("<html><title>T</title><script>x()</script><body><p>Hello  world</p></body></html>")
     assert title == "T" and text == "Hello world"
+
+
+def test_generic_connector_for_unknown_institution():
+    from database.schemas import Institution
+    from sources.base_source import BaseSource
+    inst = Institution(institution_id="zzz", institution_name="Z", official_website="https://www.z.org",
+                       career_url="https://jobs.z.org/careers", extra_domains=["autre.org"])
+    s = get_source(inst)
+    assert type(s) is BaseSource
+    assert s.is_official("https://jobs.z.org/job/1") and s.is_official("https://autre.org/x")
+    assert not s.is_official("https://jobs.z.org.evil.com/job/1")
+
+
+def test_shared_ats_is_restricted_to_institution_path():
+    from sources.registry import DEFAULT_INSTITUTIONS
+    oecd = next(i for i in DEFAULT_INSTITUTIONS if i.institution_id == "oecd")
+    s = get_source(oecd)
+    assert s.is_official("https://careers.smartrecruiters.com/OECD/743999-job")
+    assert not s.is_official("https://careers.smartrecruiters.com/AutreSociete/1-job")
+    assert "careers.smartrecruiters.com" in s.search_domains and all("/" not in d for d in s.search_domains)
+
+
+def test_default_institutions_are_consistent_and_new_ones_inactive():
+    from sources.registry import DEFAULT_INSTITUTIONS
+    ids = [i.institution_id for i in DEFAULT_INSTITUTIONS]
+    assert len(ids) == len(set(ids))
+    assert {i.institution_id for i in DEFAULT_INSTITUTIONS if i.active} == {"afdb", "wb", "imf"}
+    assert all(i.career_url.startswith("https://") for i in DEFAULT_INSTITUTIONS)
